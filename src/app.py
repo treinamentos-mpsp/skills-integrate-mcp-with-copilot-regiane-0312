@@ -5,11 +5,16 @@ A super simple FastAPI application that allows students to view and sign up
 for extracurricular activities at Mergington High School.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 import os
+import secrets
 from pathlib import Path
+from typing import Optional
+
+from auth import load_teachers, verify_password
 
 app = FastAPI(title="Mergington High School API",
               description="API for viewing and signing up for extracurricular activities")
@@ -18,6 +23,10 @@ app = FastAPI(title="Mergington High School API",
 current_dir = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
+
+# Teacher logins loaded from teachers.json, and active sessions (token -> username)
+teachers = load_teachers()
+sessions: dict[str, str] = {}
 
 # In-memory activity database
 activities = {
@@ -78,9 +87,43 @@ activities = {
 }
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+def get_token(authorization: Optional[str] = Header(default=None)) -> Optional[str]:
+    if authorization and authorization.startswith("Bearer "):
+        return authorization.removeprefix("Bearer ")
+    return None
+
+
+def require_teacher(token: Optional[str] = Depends(get_token)) -> str:
+    username = sessions.get(token) if token else None
+    if username is None:
+        raise HTTPException(status_code=401, detail="Login de professor necessário")
+    return username
+
+
 @app.get("/")
 def root():
     return RedirectResponse(url="/static/index.html")
+
+
+@app.post("/auth/login")
+def login(credentials: LoginRequest):
+    if not verify_password(teachers, credentials.username, credentials.password):
+        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos")
+
+    token = secrets.token_urlsafe(32)
+    sessions[token] = credentials.username
+    return {"token": token, "username": credentials.username}
+
+
+@app.post("/auth/logout")
+def logout(token: Optional[str] = Depends(get_token)):
+    sessions.pop(token, None)
+    return {"message": "Logout realizado"}
 
 
 @app.get("/activities")
@@ -89,7 +132,7 @@ def get_activities():
 
 
 @app.post("/activities/{activity_name}/signup")
-def signup_for_activity(activity_name: str, email: str):
+def signup_for_activity(activity_name: str, email: str, _teacher: str = Depends(require_teacher)):
     """Sign up a student for an activity"""
     # Validate activity exists
     if activity_name not in activities:
@@ -111,7 +154,7 @@ def signup_for_activity(activity_name: str, email: str):
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
+def unregister_from_activity(activity_name: str, email: str, _teacher: str = Depends(require_teacher)):
     """Unregister a student from an activity"""
     # Validate activity exists
     if activity_name not in activities:

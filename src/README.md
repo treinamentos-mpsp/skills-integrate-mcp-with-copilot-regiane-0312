@@ -30,7 +30,20 @@ Uma aplicação FastAPI super simples que permite aos estudantes visualizar e se
 | Método | Endpoint                                                          | Descrição                                                           |
 | ------ | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
 | GET    | `/activities`                                                     | Obter todas as atividades com seus detalhes e contagem atual de participantes |
-| POST   | `/activities/{activity_name}/signup?email=student@mergington.edu` | Inscrever-se em uma atividade                                       |
+| POST   | `/auth/login`                                                     | Login de professor (corpo JSON com `username` e `password`); retorna um token |
+| POST   | `/auth/logout`                                                    | Encerrar a sessão do professor (cabeçalho `Authorization: Bearer <token>`) |
+| POST   | `/activities/{activity_name}/signup?email=student@mergington.edu` | Inscrever um estudante em uma atividade (somente professor logado)  |
+| DELETE | `/activities/{activity_name}/unregister?email=student@mergington.edu` | Desinscrever um estudante de uma atividade (somente professor logado) |
+
+## Professores
+
+Somente professores logados podem inscrever e desinscrever estudantes. Estudantes podem ver as atividades sem login.
+
+As contas ficam em `src/teachers.json`, com a senha guardada apenas como hash PBKDF2. Para cadastrar ou trocar a senha de um professor, execute a partir da pasta `src`:
+
+```
+python manage_teachers.py <usuario>
+```
 
 ## Modelo de Dados
 
