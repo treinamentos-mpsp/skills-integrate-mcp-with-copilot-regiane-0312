@@ -16,6 +16,7 @@ body {
 }
 
 header {
+  position: relative;
   text-align: center;
   padding: 20px 0;
   margin-bottom: 30px;
@@ -26,6 +27,19 @@ header {
 
 header h1 {
   margin-bottom: 10px;
+}
+
+.auth-button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background-color: #3949ab;
+  font-size: 20px;
+  padding: 6px 10px;
+}
+
+.auth-button:hover {
+  background-color: #5c6bc0;
 }
 
 main {

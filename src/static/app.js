@@ -2,7 +2,45 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitiesList = document.getElementById("activities-list");
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
+  const signupContainer = document.getElementById("signup-container");
   const messageDiv = document.getElementById("message");
+  const authButton = document.getElementById("auth-button");
+  const loginContainer = document.getElementById("login-container");
+  const loginForm = document.getElementById("login-form");
+  const loginMessage = document.getElementById("login-message");
+
+  let authToken = sessionStorage.getItem("authToken");
+  let teacherName = sessionStorage.getItem("teacherName");
+
+  function authHeaders() {
+    return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  }
+
+  function saveSession(token, username) {
+    authToken = token;
+    teacherName = username;
+    sessionStorage.setItem("authToken", token);
+    sessionStorage.setItem("teacherName", username);
+  }
+
+  function clearSession() {
+    authToken = null;
+    teacherName = null;
+    sessionStorage.removeItem("authToken");
+    sessionStorage.removeItem("teacherName");
+  }
+
+  // Show teacher-only controls only when logged in
+  function updateAuthUI() {
+    const loggedIn = Boolean(authToken);
+    authButton.textContent = loggedIn ? `👤 Sair (${teacherName})` : "👤";
+    authButton.setAttribute(
+      "aria-label",
+      loggedIn ? "Sair da conta de professor" : "Login de professor"
+    );
+    signupContainer.classList.toggle("hidden", !loggedIn);
+    loginContainer.classList.add("hidden");
+  }
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -21,7 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const spotsLeft =
           details.max_participants - details.participants.length;
 
-        // Create participants HTML with delete icons instead of bullet points
+        // Create participants HTML with delete icons (teachers only) instead of bullet points
         const participantsHTML =
           details.participants.length > 0
             ? `<div class="participants-section">
@@ -30,7 +68,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${
+                        authToken
+                          ? `<button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button>`
+                          : ""
+                      }</li>`
                   )
                   .join("")}
               </ul>
@@ -80,10 +122,17 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/unregister?email=${encodeURIComponent(email)}`,
         {
           method: "DELETE",
+          headers: authHeaders(),
         }
       );
 
       const result = await response.json();
+
+      if (response.status === 401) {
+        clearSession();
+        updateAuthUI();
+        fetchActivities();
+      }
 
       if (response.ok) {
         messageDiv.textContent = result.message;
@@ -124,10 +173,17 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          headers: authHeaders(),
         }
       );
 
       const result = await response.json();
+
+      if (response.status === 401) {
+        clearSession();
+        updateAuthUI();
+        fetchActivities();
+      }
 
       if (response.ok) {
         messageDiv.textContent = result.message;
@@ -156,5 +212,52 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
+  authButton.addEventListener("click", async () => {
+    if (!authToken) {
+      loginContainer.classList.toggle("hidden");
+      return;
+    }
+    try {
+      await fetch("/auth/logout", { method: "POST", headers: authHeaders() });
+    } finally {
+      clearSession();
+      updateAuthUI();
+      fetchActivities();
+    }
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        saveSession(result.token, result.username);
+        loginForm.reset();
+        loginMessage.classList.add("hidden");
+        updateAuthUI();
+        fetchActivities();
+      } else {
+        loginMessage.textContent = result.detail || "Falha no login";
+        loginMessage.className = "error";
+      }
+    } catch (error) {
+      loginMessage.textContent = "Falha no login. Tente novamente.";
+      loginMessage.className = "error";
+      console.error("Error logging in:", error);
+    }
+  });
+
+  updateAuthUI();
   fetchActivities();
 });
